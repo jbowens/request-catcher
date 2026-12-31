@@ -1,0 +1,45 @@
+# Installed by deploy/deploy.sh.
+[Unit]
+Description=requestcatcher.com server
+Wants=network-online.target
+After=network-online.target
+# Never give up restarting.
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=/opt/requestcatcher/current
+ExecStart=/opt/requestcatcher/current/request-catcher config/production.json
+Restart=always
+RestartSec=2
+LimitNOFILE=65536
+
+# Must set PPROFPW. An empty password would leave /debug/pprof open to anyone,
+# so refuse to start without one.
+EnvironmentFile=/etc/requestcatcher/env
+ExecStartPre=/usr/bin/test -n "${PPROFPW}"
+
+# Makes the GC work harder as the heap nears this size. It's a soft limit,
+# sized for a 1 GB droplet: raise it if the droplet is resized.
+Environment=GOMEMLIMIT=600MiB
+
+# systemd reads the certificate as root and exposes a copy to the service in
+# /run/credentials/requestcatcher.service (tls_dir in config/production.json).
+# The copy is only refreshed on restart; see deploy/certbot-deploy-hook.sh.
+LoadCredential=fullchain.pem:/etc/letsencrypt/live/requestcatcher.com/fullchain.pem
+LoadCredential=privkey.pem:/etc/letsencrypt/live/requestcatcher.com/privkey.pem
+
+# Run as a transient unprivileged user that can only bind low ports.
+DynamicUser=yes
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
