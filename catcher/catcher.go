@@ -38,6 +38,8 @@ func NewCatcher(config *Configuration) *Catcher {
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  1024,
 			WriteBufferSize: 1024,
+			// Compress messages for clients that negotiate permessage-deflate.
+			EnableCompression: true,
 		},
 		logger: logging.MustGetLogger("request-catcher"),
 
