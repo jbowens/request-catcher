@@ -24,7 +24,7 @@ type client struct {
 }
 
 func newClient(catcher *Catcher, host *Host, conn *websocket.Conn) *client {
-	c := &client{
+	return &client{
 		pingTicker: time.NewTicker(pingFrequency),
 		catcher:    catcher,
 		host:       host,
@@ -32,9 +32,11 @@ func newClient(catcher *Catcher, host *Host, conn *websocket.Conn) *client {
 		closed:     make(chan struct{}),
 		output:     make(chan interface{}, outputChannelBuffer),
 	}
+}
+
+func (c *client) start() {
 	go c.writeLoop()
 	go c.readLoop()
-	return c
 }
 
 func (c *client) ping() error {
@@ -46,7 +48,7 @@ func (c *client) ping() error {
 // concurrently with reads and writes on the connection.
 func (c *client) Close() (err error) {
 	c.closeOnce.Do(func() {
-		c.host.clients.Delete(c.conn)
+		c.catcher.removeClient(c)
 		close(c.closed)
 		c.pingTicker.Stop()
 

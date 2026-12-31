@@ -81,17 +81,40 @@ func (c *Catcher) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 	c.router.ServeHTTP(rw, req)
 }
 
-func (c *Catcher) host(hostString string) *Host {
+// addClient registers a new client for the host, creating the host if this is
+// its first client.
+func (c *Catcher) addClient(hostString string, ws *websocket.Conn) *client {
 	hostString = hostWithoutPort(hostString)
 
 	c.hostsMu.Lock()
-	defer c.hostsMu.Unlock()
-	if host, ok := c.hosts[hostString]; ok {
-		return host
+	host, ok := c.hosts[hostString]
+	if !ok {
+		host = newHost(hostString)
+		c.hosts[hostString] = host
 	}
-	host := newHost(hostString)
-	c.hosts[hostString] = host
-	return host
+	cl := newClient(c, host, ws)
+	host.clients.Store(ws, cl)
+	host.clientCount++
+	c.hostsMu.Unlock()
+
+	// Start the client only once it's registered, so that it can't be
+	// removed before it's been added.
+	cl.start()
+	return cl
+}
+
+// removeClient unregisters a client, and removes its host too if no other
+// clients are listening. It must be called exactly once per client.
+func (c *Catcher) removeClient(cl *client) {
+	c.hostsMu.Lock()
+	defer c.hostsMu.Unlock()
+
+	cl.host.clients.Delete(cl.conn)
+	cl.host.clientCount--
+	if cl.host.clientCount == 0 {
+		delete(c.hosts, cl.host.Host)
+		close(cl.host.closed)
+	}
 }
 
 func (c *Catcher) rootHandler(w http.ResponseWriter, r *http.Request) {
@@ -135,9 +158,8 @@ func (c *Catcher) initClient(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	clientHost := c.host(r.Host)
-	c.logger.Infof("Initializing a new client on host %v", clientHost.Host)
-	clientHost.clients.Store(ws, newClient(c, clientHost, ws))
+	cl := c.addClient(r.Host, ws)
+	c.logger.Infof("Initialized a new client on host %v", cl.host.Host)
 }
 
 func (c *Catcher) Catch(r *http.Request) (caught bool) {
@@ -153,8 +175,13 @@ func (c *Catcher) Catch(r *http.Request) (caught bool) {
 
 	// Broadcast it to everyone listening for requests on this host
 	caughtRequest := convertRequest(r)
-	host.broadcast <- caughtRequest
-	return true
+	select {
+	case host.broadcast <- caughtRequest:
+		return true
+	case <-host.closed:
+		// The last client left after we looked up the host.
+		return false
+	}
 }
 
 func (c *Catcher) status(w http.ResponseWriter, r *http.Request) {
