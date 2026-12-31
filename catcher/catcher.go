@@ -135,7 +135,7 @@ func (c *Catcher) initClient(w http.ResponseWriter, r *http.Request) {
 
 	clientHost := c.host(r.Host)
 	c.logger.Infof("Initializing a new client on host %v", clientHost.Host)
-	clientHost.clients.Store(c, newClient(c, clientHost, ws))
+	clientHost.clients.Store(ws, newClient(c, clientHost, ws))
 }
 
 func (c *Catcher) Catch(r *http.Request) (caught bool) {
