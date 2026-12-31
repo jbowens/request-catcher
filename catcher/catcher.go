@@ -50,9 +50,11 @@ func NewCatcher(config *Configuration) *Catcher {
 	c.router.HandleFunc("/", c.indexHandler)
 	c.router.HandleFunc("/init-client", c.initClient)
 	c.router.PathPrefix("/assets").Handler(http.StripPrefix("/assets",
-		withCacheHeaders(http.FileServer(http.Dir("frontend/dist")))))
+		withCacheHeaders(staticDir("frontend/dist"))))
 	c.router.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, "frontend/favicon.ico")
+		// The favicon's URL isn't versioned, so don't cache it for too long.
+		w.Header().Set("Cache-Control", "public, max-age=604800")
+		serveStatic(w, r, "frontend/favicon.ico", "frontend/dist/favicon.ico.gz")
 	})
 	c.router.HandleFunc("/statusz", c.status)
 	c.router.NotFoundHandler = http.HandlerFunc(c.catchRequests)
@@ -93,7 +95,7 @@ func (c *Catcher) host(hostString string) *Host {
 }
 
 func (c *Catcher) rootHandler(w http.ResponseWriter, r *http.Request) {
-	http.ServeFile(w, r, "frontend/dist/root.html")
+	serveStatic(w, r, "frontend/dist/root.html", "frontend/dist/root.html.gz")
 }
 
 func (c *Catcher) indexHandler(w http.ResponseWriter, r *http.Request) {
@@ -102,7 +104,7 @@ func (c *Catcher) indexHandler(w http.ResponseWriter, r *http.Request) {
 	// the index to be hosted at requestcatcher.com.
 	c.Catch(r)
 	c.stats.requestsIndex.Add(1)
-	http.ServeFile(w, r, "frontend/dist/index.html")
+	serveStatic(w, r, "frontend/dist/index.html", "frontend/dist/index.html.gz")
 }
 
 func (c *Catcher) catchRequests(w http.ResponseWriter, r *http.Request) {
