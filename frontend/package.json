@@ -1,15 +1,15 @@
 {
-  "name": "static",
+  "name": "request-catcher-frontend",
   "version": "1.0.0",
-  "main": "index.js",
+  "private": true,
   "license": "MIT",
-  "devDependencies": {
-    "cssnano": "^5.1.14",
-    "typescript": "^3.8.3"
+  "scripts": {
+    "build": "./build.sh"
   },
-  "dependencies": {
-    "react": "^16.13.1",
-    "react-dom": "^16.13.1",
-    "react-redux": "^7.2.0"
+  "devDependencies": {
+    "parcel": "2.16.4"
+  },
+  "overrides": {
+    "@lezer/lr": "1.4.13"
   }
 }

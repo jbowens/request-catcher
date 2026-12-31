@@ -1,7 +1,3 @@
-import * as React from 'react'
-import { render } from 'react-dom'
-import { RequestDetail } from '~/components/request_detail'
-
 window.catcher = window.catcher || {};
 
 window.catcher.connect = function() {
@@ -52,10 +48,10 @@ window.catcher.insertRequest = function(req) {
     $("#selector .snippet").removeClass('selected');
     $(snippetDiv).addClass('selected');
 
-    render(
-        <RequestDetail request={req} />,
-        document.getElementById('requests')
-    );
+    // Use text(), not html(): the request's contents are untrusted.
+    var detail = $('<div>').addClass('request');
+    detail.append($('<pre>').text(req.raw_request));
+    window.catcher.requests.empty().append(detail);
   };
 
   $(snippetDiv).click(selectFn);

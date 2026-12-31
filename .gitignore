@@ -24,3 +24,8 @@ _testmain.go
 *.prof
 
 request-catcher
+
+# Frontend dependencies and build output
+frontend/node_modules/
+frontend/.parcel-cache/
+frontend/dist/
