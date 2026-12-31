@@ -1,6 +1,7 @@
 package catcher
 
 import (
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -17,6 +18,7 @@ type client struct {
 	catcher    *Catcher
 	host       *Host
 	conn       *websocket.Conn
+	closeOnce  sync.Once
 	closed     chan struct{}
 	output     chan interface{}
 }
@@ -40,23 +42,20 @@ func (c *client) ping() error {
 	return c.conn.WriteMessage(websocket.PingMessage, []byte{})
 }
 
-func (c *client) Close() error {
-	select {
-	case <-c.closed:
-		// already closed
-		return nil
-	default:
-	}
+// Close closes the client. It's safe to call multiple times and
+// concurrently with reads and writes on the connection.
+func (c *client) Close() (err error) {
+	c.closeOnce.Do(func() {
+		c.host.clients.Delete(c.conn)
+		close(c.closed)
+		c.pingTicker.Stop()
 
-	c.host.clients.Delete(c.conn)
-	close(c.closed)
-	c.pingTicker.Stop()
-
-	// Be nice and issue a CloseMessage before closing the conn.
-	c.conn.SetWriteDeadline(time.Now().Add(writeWait))
-	err := c.conn.WriteMessage(websocket.CloseMessage, []byte{})
-
-	c.conn.Close()
+		// Be nice and issue a CloseMessage before closing the conn.
+		// Use WriteControl because, unlike WriteMessage, it may be
+		// called while writeLoop is in the middle of a write.
+		err = c.conn.WriteControl(websocket.CloseMessage, nil, time.Now().Add(writeWait))
+		c.conn.Close()
+	})
 	return err
 }
 
