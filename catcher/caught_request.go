@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"strings"
@@ -62,9 +63,12 @@ func (req *CaughtRequest) MarshalJSON() ([]byte, error) {
 	})
 }
 
-func hostWithoutPort(host string) string {
-	if sepIndex := strings.IndexRune(host, ':'); sepIndex != -1 {
-		host = host[:sepIndex]
+// hostWithoutPort removes the port, if any, from a host or address. It also
+// removes the brackets around IPv6 addresses.
+func hostWithoutPort(hostport string) string {
+	if host, _, err := net.SplitHostPort(hostport); err == nil {
+		return host
 	}
-	return host
+	// There's no port.
+	return strings.TrimSuffix(strings.TrimPrefix(hostport, "["), "]")
 }
