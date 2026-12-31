@@ -2,7 +2,10 @@ package catcher
 
 import (
 	"fmt"
+	"io"
+	"mime"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -106,7 +109,18 @@ func (c *Catcher) indexHandler(w http.ResponseWriter, r *http.Request) {
 func (c *Catcher) catchRequests(w http.ResponseWriter, r *http.Request) {
 	if c.Catch(r) {
 		c.stats.requestsCaught.Add(1)
-		fmt.Fprintf(w, "request caught")
+		w.Header().Add("Vary", "Accept")
+		switch caughtResponseType(r.Header.Values("Accept")) {
+		case "text/html":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			io.WriteString(w, "<!doctype html><title>Request caught</title><p>request caught</p>")
+		case "application/json":
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `{"msg":"request caught"}`)
+		default:
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			io.WriteString(w, "request caught")
+		}
 		return
 	}
 	c.stats.requestsIgnored.Add(1)
@@ -116,6 +130,38 @@ func (c *Catcher) catchRequests(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fmt.Fprintf(w, "request ignored")
+}
+
+func caughtResponseType(accept []string) string {
+	// Only explicitly supported types override the legacy plain-text fallback.
+	bestType, bestQuality := "text/plain", 0.0
+	for _, field := range accept {
+		for value := range strings.SplitSeq(field, ",") {
+			mediaType, params, err := mime.ParseMediaType(value)
+			if err != nil {
+				continue
+			}
+			switch mediaType {
+			case "text/plain", "text/html", "application/json":
+			default:
+				continue
+			}
+			quality := 1.0
+			if q, ok := params["q"]; ok {
+				quality, err = strconv.ParseFloat(q, 64)
+				if err != nil {
+					continue
+				}
+			}
+			if quality == 1 {
+				return mediaType
+			}
+			if quality > bestQuality && quality < 1 {
+				bestType, bestQuality = mediaType, quality
+			}
+		}
+	}
+	return bestType
 }
 
 func (c *Catcher) initClient(w http.ResponseWriter, r *http.Request) {
