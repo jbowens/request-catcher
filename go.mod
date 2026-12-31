@@ -1,6 +1,6 @@
 module github.com/jbowens/request-catcher
 
-go 1.19
+go 1.27
 
 require (
 	github.com/gorilla/mux v1.8.1
