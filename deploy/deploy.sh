@@ -32,7 +32,8 @@ fail() { echo "error: $1" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || fail "must connect as root"
 [ "$(uname -m)" = x86_64 ] || fail "expected an x86_64 server"
 [ -s /etc/requestcatcher/env ] || fail "/etc/requestcatcher/env is missing (it must set PPROFPW)"
-[ -s /etc/letsencrypt/live/requestcatcher.com/fullchain.pem ] || fail "the TLS certificate is missing"
+[ -s /etc/letsencrypt/live/requestcatcher.com/fullchain.pem ] || fail "the RSA TLS certificate is missing"
+[ -s /etc/letsencrypt/live/requestcatcher.com-ecdsa/fullchain.pem ] || fail "the ECDSA TLS certificate is missing"
 REMOTE
 
 echo "==> Testing and building $release"

@@ -22,11 +22,13 @@ ExecStartPre=/usr/bin/test -n "${PPROFPW}"
 # sized for a 1 GB droplet: raise it if the droplet is resized.
 Environment=GOMEMLIMIT=600MiB
 
-# systemd reads the certificate as root and exposes a copy to the service in
+# systemd reads the certificates as root and exposes a copy to the service in
 # /run/credentials/requestcatcher.service (tls_dir in config/production.json).
 # The copy is only refreshed on restart; see deploy/certbot-deploy-hook.sh.
 LoadCredential=fullchain.pem:/etc/letsencrypt/live/requestcatcher.com/fullchain.pem
 LoadCredential=privkey.pem:/etc/letsencrypt/live/requestcatcher.com/privkey.pem
+LoadCredential=ecdsa-fullchain.pem:/etc/letsencrypt/live/requestcatcher.com-ecdsa/fullchain.pem
+LoadCredential=ecdsa-privkey.pem:/etc/letsencrypt/live/requestcatcher.com-ecdsa/privkey.pem
 
 # Run as a transient unprivileged user that can only bind low ports.
 DynamicUser=yes

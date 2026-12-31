@@ -3,8 +3,10 @@ package main
 import (
 	"crypto/subtle"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"net/http/pprof"
@@ -63,16 +65,43 @@ func main() {
 	// to acquire wildcard certificates.
 
 	if config.TLSDir != "" {
-		err = server.ListenAndServeTLS(
-			filepath.Join(config.TLSDir, "fullchain.pem"),
-			filepath.Join(config.TLSDir, "privkey.pem"),
-		)
+		tlsconf.Certificates, err = loadCertificates(config.TLSDir)
+		if err != nil {
+			fatalf("error loading certificates: %s\n", err)
+		}
+		err = server.ListenAndServeTLS("", "")
 	} else {
 		err = server.ListenAndServe()
 	}
 	if err != nil {
 		fatalf("error listening on %s: %s\n", fullHost, err)
 	}
+}
+
+// loadCertificates loads the RSA certificate in dir and, if there is one, the
+// ECDSA certificate. Clients get the first certificate that they support.
+// ECDSA handshakes use much less CPU, so ECDSA goes first. RSA is for older
+// clients that don't support it.
+func loadCertificates(dir string) ([]tls.Certificate, error) {
+	var certs []tls.Certificate
+	ecdsa, err := tls.LoadX509KeyPair(
+		filepath.Join(dir, "ecdsa-fullchain.pem"),
+		filepath.Join(dir, "ecdsa-privkey.pem"),
+	)
+	if err == nil {
+		certs = append(certs, ecdsa)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+
+	rsa, err := tls.LoadX509KeyPair(
+		filepath.Join(dir, "fullchain.pem"),
+		filepath.Join(dir, "privkey.pem"),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return append(certs, rsa), nil
 }
 
 func withPProfHandler(next http.Handler) http.Handler {
