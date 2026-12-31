@@ -1,7 +1,9 @@
 package catcher
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httputil"
 	"strings"
@@ -23,10 +25,30 @@ type CaughtRequest struct {
 	raw  []byte
 }
 
+// maxBodySize is the most of a request's body that we'll keep. Anything
+// past it is discarded, so that large requests can't exhaust memory.
+const maxBodySize = 1 << 20 // 1 MiB
+
+const truncatedNotice = "\n\n[body truncated by request catcher: only the first 1 MiB is shown]"
+
 func convertRequest(req *http.Request) *CaughtRequest {
+	truncated := false
+	if req.Body != nil {
+		// If reading fails partway, show what we did receive.
+		body, _ := io.ReadAll(io.LimitReader(req.Body, maxBodySize))
+		// Read the rest without keeping it. If we left it unread, the server
+		// could close the connection before the sender sees our response.
+		discarded, _ := io.Copy(io.Discard, req.Body)
+		truncated = discarded > 0
+		req.Body = io.NopCloser(bytes.NewReader(body))
+	}
+
 	// Dump the request now, while the client connection is still open.
 	// Marshaling happens later and only uses the dumped copy.
 	raw, _ := httputil.DumpRequest(req, true)
+	if truncated {
+		raw = append(raw, truncatedNotice...)
+	}
 	return &CaughtRequest{time: time.Now(), raw: raw, Request: req}
 }
 
